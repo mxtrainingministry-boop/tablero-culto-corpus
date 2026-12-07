@@ -1,0 +1,44 @@
+// ===== Tablero de Preparación del Culto · Corpus Christi =====
+// IMPORTANTE: el proyecto «praises-corpus» ya puede tener reglas propias.
+// NO reemplaces todo: copia solo las funciones y los bloques «match /culto_…»
+// DENTRO del bloque «match /databases/{database}/documents { … }» que ya existe.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --- Inicio: Tablero de culto ---
+    function cultoRol() {
+      return request.auth != null && request.auth.token.email != null
+        ? request.auth.token.email.split('@')[0] : '';
+    }
+    function cultoEquipo() {
+      return request.auth != null && request.auth.token.email != null &&
+        request.auth.token.email.matches('^(pastoral|alabanza|liturgia|multimedia|redes)@culto[.]corpus$');
+    }
+    function cultoPastoral() { return cultoEquipo() && cultoRol() == 'pastoral'; }
+
+    // Tareas: cada ministerio marca solo las suyas (el id lleva el ministerio: fecha~rol~tarea). Pastoral puede todas.
+    match /culto_items/{id} {
+      allow read: if cultoEquipo();
+      allow create, update: if cultoEquipo() && (cultoPastoral() || id.split('~')[1] == cultoRol());
+      allow delete: if false;
+    }
+    // Validaciones y fichas de sermón: solo Pastoral.
+    match /culto_validaciones/{id} {
+      allow read: if cultoEquipo();
+      allow write: if cultoPastoral();
+    }
+    match /culto_fichas/{id} {
+      allow read: if cultoEquipo();
+      allow write: if cultoPastoral();
+    }
+    // Orden de culto final: lo editan todos los ministerios (cada quien su columna desde la app).
+    match /culto_orden/{id} {
+      allow read: if cultoEquipo();
+      allow create, update: if cultoEquipo();
+      allow delete: if false;
+    }
+    // --- Fin: Tablero de culto ---
+
+  }
+}
